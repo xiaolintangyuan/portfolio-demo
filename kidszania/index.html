@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>KidZania 台北 互動室內地圖</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 地圖主視區 -->
+    <main id="map-viewport" aria-label="互動樓層地圖">
+      <div id="map-stage">
+        <img id="map-image" src="assets/floor1_map.jpg" alt="1 樓平面地圖" draggable="false" />
+        <svg id="hitbox-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+      </div>
+    </main>
+
+    <!-- 螢幕座標覆蓋層（確保固定星號標籤、彈出名稱卡與定位藍點在任何縮放比例都清晰銳利） -->
+    <div id="overlay-stage">
+      <div id="pinned-layer"></div>
+      <div id="location-layer"></div>
+      <div id="popup-layer"></div>
+    </div>
+
+    <!-- 左上角：標題、搜尋與星號收藏控制列 -->
+    <header id="hud-top-left">
+      <div class="brand-card">
+        <div class="brand-title-row">
+          <span class="brand-badge">KidZania 台北</span>
+          <span class="brand-sub">互動地圖</span>
+        </div>
+
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-3.5-3.5" stroke-linecap="round" />
+          </svg>
+          <input id="search-input" type="search" placeholder="搜尋設施、編號或品牌 (例：tsmc、廁所)" autocomplete="off" />
+          <button id="search-clear" type="button" class="icon-clear hidden" title="清除搜尋" aria-label="清除搜尋">×</button>
+        </div>
+
+        <div class="hud-actions-row">
+          <button id="btn-starred-drawer" type="button" class="pill-btn star-pill">
+            <span class="star-glyph">★</span>
+            <span>星號標記</span>
+            <span id="starred-count" class="count-badge">0</span>
+          </button>
+          <button id="btn-directory-drawer" type="button" class="pill-btn">
+            <span>設施總覽</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="search-results" class="search-dropdown hidden" role="listbox"></div>
+    </header>
+
+    <!-- 右上角：切換樓層按鈕 -->
+    <nav id="hud-top-right" aria-label="切換樓層">
+      <div class="floor-switcher" role="tablist">
+        <button type="button" class="floor-btn active" data-floor="1" role="tab" aria-selected="true">
+          <span class="floor-code">1F</span>
+          <span class="floor-text">1 樓</span>
+          <span class="floor-indicators">
+            <span class="ind-star hidden" id="floor1-star-ind" title="此樓層有星號標記">★<em id="floor1-star-num">0</em></span>
+            <span class="ind-loc hidden" id="floor1-loc-ind" title="目前位置在此樓層"></span>
+          </span>
+        </button>
+        <button type="button" class="floor-btn" data-floor="2" role="tab" aria-selected="false">
+          <span class="floor-code">2F</span>
+          <span class="floor-text">2 樓</span>
+          <span class="floor-indicators">
+            <span class="ind-star hidden" id="floor2-star-ind" title="此樓層有星號標記">★<em id="floor2-star-num">0</em></span>
+            <span class="ind-loc hidden" id="floor2-loc-ind" title="目前位置在此樓層"></span>
+          </span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- 側邊抽屜：星號標記與設施目錄 -->
+    <aside id="side-drawer" class="drawer hidden" aria-label="設施與星號標記清單">
+      <div class="drawer-header">
+        <div class="drawer-tabs">
+          <button type="button" id="tab-starred" class="drawer-tab active">★ 已星號標記</button>
+          <button type="button" id="tab-directory" class="drawer-tab">全部設施</button>
+        </div>
+        <button type="button" id="drawer-close" class="drawer-close-btn" aria-label="關閉清單">×</button>
+      </div>
+
+      <div class="drawer-filters">
+        <div class="filter-group" id="drawer-floor-filters">
+          <button type="button" class="chip-btn active" data-filter-floor="all">全部樓層</button>
+          <button type="button" class="chip-btn" data-filter-floor="1">1 樓</button>
+          <button type="button" class="chip-btn" data-filter-floor="2">2 樓</button>
+        </div>
+        <div id="drawer-starred-actions" class="drawer-starred-bar">
+          <span class="storage-hint">已自動儲存在瀏覽器中</span>
+          <button type="button" id="btn-clear-all-stars" class="text-danger-btn hidden">全部取消</button>
+        </div>
+        <div id="drawer-category-filters" class="category-scroll hidden"></div>
+      </div>
+
+      <div id="drawer-list" class="drawer-list"></div>
+    </aside>
+
+    <!-- 提示橫幅：其他樓層定位 / 點選位置模式 -->
+    <div id="other-floor-banner" class="floating-banner hidden">
+      <span class="loc-dot-mini"></span>
+      <span id="other-floor-text">目前位置在 2 樓</span>
+      <button type="button" id="btn-jump-loc-floor" class="banner-action-btn">前往查看</button>
+    </div>
+
+    <div id="picker-banner" class="floating-banner picker hidden">
+      <span id="picker-banner-text">請點擊地圖上您目前所在的位置</span>
+      <button type="button" id="btn-cancel-picker" class="banner-action-btn secondary">取消</button>
+    </div>
+
+    <!-- 左下角：縮放與指北針 -->
+    <div id="hud-bottom-left">
+      <div class="compass-card" title="地圖指北方向（與 PDF 羅盤一致）">
+        <svg viewBox="0 0 40 40" class="compass-svg">
+          <circle cx="20" cy="20" r="17" fill="#fff" stroke="#cbd5e1" stroke-width="1.5" />
+          <g transform="rotate(45 20 20)">
+            <polygon points="20,5 24,20 20,17 16,20" fill="#dc2626" />
+            <polygon points="20,35 24,20 20,23 16,20" fill="#94a3b8" />
+          </g>
+        </svg>
+        <span class="compass-label">N</span>
+      </div>
+
+      <div class="zoom-controls">
+        <button type="button" id="btn-zoom-in" title="放大" aria-label="放大">+</button>
+        <button type="button" id="btn-zoom-out" title="縮小" aria-label="縮小">−</button>
+        <button type="button" id="btn-zoom-fit" title="重設視角" aria-label="適合視窗">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- 右下角：室內定位功能面板 -->
+    <section id="gps-widget" aria-label="室內定位功能">
+      <div id="gps-panel" class="gps-panel hidden">
+        <div class="gps-panel-header">
+          <div>
+            <strong>室內定位控制台</strong>
+            <div id="gps-detail-status" class="gps-sub-status">尚未啟動定位</div>
+          </div>
+          <button type="button" id="btn-gps-collapse" class="drawer-close-btn" aria-label="收合定位面板">▾</button>
+        </div>
+
+        <div id="gps-nearest-card" class="gps-nearest-card hidden">
+          <div class="nearest-row">
+            <span class="nearest-badge">目前位置</span>
+            <span id="gps-floor-readout" class="nearest-floor">1F</span>
+          </div>
+          <div id="gps-nearest-text" class="nearest-name">鄰近設施計算中…</div>
+          <div id="gps-accuracy-text" class="nearest-meta"></div>
+        </div>
+
+        <div class="gps-buttons-grid">
+          <button type="button" id="btn-toggle-gps" class="gps-action-btn primary">
+            <span>🛰️</span><span id="lbl-toggle-gps">啟動 GPS + 羅盤定位</span>
+          </button>
+          <button type="button" id="btn-pick-location" class="gps-action-btn">
+            <span>🎯</span><span>點擊地圖設為目前位置 / 校正</span>
+          </button>
+          <button type="button" id="btn-toggle-demo" class="gps-action-btn">
+            <span>🚶</span><span id="lbl-toggle-demo">模擬室內步行導覽</span>
+          </button>
+          <div class="gps-sub-actions">
+            <button type="button" id="btn-center-location" class="gps-mini-btn" disabled>⊕ 定位置中</button>
+            <button type="button" id="btn-clear-location" class="gps-mini-btn">清除位置 / 校正</button>
+          </div>
+        </div>
+
+        <div id="gps-calibration-info" class="gps-calibration-note">
+          提示：室內若 GPS 訊號較弱，可用「點擊地圖設為目前位置」即時定位或綁定 GPS 校正點；點擊任意設施也可按「我在這裡」。
+        </div>
+      </div>
+
+      <div class="gps-trigger-row">
+        <button type="button" id="btn-gps-quick" class="gps-fab" title="室內定位">
+          <span class="gps-fab-dot" id="gps-fab-dot"></span>
+          <span id="gps-fab-label">室內定位</span>
+        </button>
+        <button type="button" id="btn-gps-expand" class="gps-expand-btn" title="展開室內定位選項" aria-label="展開室內定位設定">⚙</button>
+      </div>
+    </section>
+
+    <!-- 輕量提示吐司 -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
